@@ -20,6 +20,7 @@ buildPythonApplication {
 
   propagatedBuildInputs = [
     tinydb
+    argon2-cffi
     molaccess_core
   ];
 

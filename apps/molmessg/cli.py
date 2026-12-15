@@ -5,6 +5,9 @@ import os
 import threading
 
 import molaccesspy
+import molnet.networking
+
+from molcommon import communication
 
 
 def message_create(method: str, argument_dictionary: dict) -> dict:
@@ -16,21 +19,37 @@ def message_create(method: str, argument_dictionary: dict) -> dict:
 
 class ConsumerThread(threading.Thread):
     def __init__(
-        self, ipc_instance_route, application_ipc_instance, args=(), kwargs=None
+        self,
+        channel_instance_route,
+        application_channel_instance,
+        networking_port,
+        args=(),
+        kwargs=None,
     ):
         threading.Thread.__init__(self, args=(), kwargs=None)
 
-        self.ipc_instance_route = ipc_instance_route
+        self.channel_instance_route = channel_instance_route
+        self.networking_port = networking_port
 
     def on_update(self, data: str):
         print("Updated thread.")
         print(data)
 
     def run(self):
-        print(f":: Creating new consumer thread on route `{self.ipc_instance_route}`.")
+        print(
+            f":: Creating new consumer thread on route `{self.channel_instance_route}`."
+        )
 
-        ipc_instance = molaccesspy.ManagedConsumer(self.ipc_instance_route)
-        ipc_instance.subscribe_update(self.on_update)
+        if self.application_interface_mode == communication.INTERFACE_IPC:
+            ipc_instance = molaccesspy.ManagedConsumer(self.channel_instance_route)
+        elif (
+            self.application_interface_mode == communication.INTERFACE_SOCKET_NETWORKING
+        ):
+            ipc_instance = molnet.networking.ManagedConsumer(
+                self.channel_instance_route, self.networking_port
+            )
+
+        subscribe_update(self.on_update)
 
 
 class CommandManager:
@@ -38,10 +57,11 @@ class CommandManager:
     is_announced: bool = False
     announced_route = ""
 
-    application_ipc_instance = None
+    application_channel_instance = None
 
-    def __init__(self, messaging_ipc_instance):
-        self.application_ipc_instance = messaging_ipc_instance
+    def __init__(self, messaging_channel_instance, networking_port):
+        self.application_channel_instance = messaging_channel_instance
+        self.networking_port = networking_port
 
     def command_help(self):
         help_message = """
@@ -102,35 +122,56 @@ class CommandManager:
 
             consumer_thread = ConsumerThread(
                 self.announced_route,
-                application_ipc_instance.application_communication_mode,
+                self.application_channel_instance.application_communication_mode,
+                self.networking_port,
             )
             consumer_thread.start()
 
-        self.application_ipc_instance.send_data(str(message_json))
+        print(self.application_channel_instance)
+        print("Sending data")
+        self.application_channel_instance.send_data(str(message_json))
 
         if create_consumer:
             consumer_thread.join()
 
     def command_send_json(self, json_string):
-        self.application_ipc_instance.send_data(str(json_string))
+        self.application_channel_instance.send_data(str(json_string))
 
     def command_exit(self):
         sys.exit(0)
 
 
 class MolecularMesssagingBase:
-    application_ipc_instance = None
+    application_channel_instance = None
     command_manager = None
     command_dictionary: dict[str, callable] = None
     should_loop = True
     arguments = None
-    ipc_instance_route: str = "molaccessd"
+    channel_instance_route: str = "molaccessd"
+    networking_port: int = 3525
 
     def __init__(self):
-        self.application_ipc_instance = molaccesspy.ManagedProducer(
-            self.ipc_instance_route
+        self.arguments = self.arguments_create()
+
+        if self.arguments.ipc:
+            self.application_interface_mode = communication.INTERFACE_IPC
+        else:
+            self.application_interface_mode = communication.INTERFACE_SOCKET_NETWORKING
+
+        if self.application_interface_mode == communication.INTERFACE_IPC:
+            self.application_channel_instance = molaccesspy.ManagedProducer(
+                self.channel_instance_route
+            )
+        elif (
+            self.application_interface_mode == communication.INTERFACE_SOCKET_NETWORKING
+        ):
+            self.application_channel_instance = molnet.networking.ManagedProducer(
+                self.channel_instance_route, self.networking_port
+            )
+
+        self.command_manager = CommandManager(
+            self.application_channel_instance, networking_port=self.networking_port
         )
-        self.command_manager = CommandManager(self.application_ipc_instance)
 
         self.command_dictionary: dict[str, callable] = {
             "HELP": self.command_manager.command_help,
@@ -147,6 +188,8 @@ class MolecularMesssagingBase:
         command = data_input[0]
         command_arguments = data_input[2:]
         command_arguments_dictionary = {}
+
+        print(f"Calling command {command}")
 
         for argument in command_arguments:
             argument = argument.split("=")
@@ -187,10 +230,18 @@ class MolecularMesssagingBase:
             "script",
             help="A `molmsg` script to parse commands from.",
         )
+        argument_parser.add_argument(
+            "-i",
+            "--ipc",
+            help="Use the experimental `libipc` back-end rather than TCP networking.",
+            action="store_true",
+        )
 
-        self.arguments = argument_parser.parse_args()
+        arguments = argument_parser.parse_args()
 
-        self.ipc_instance_route = self.arguments.route
+        self.channel_instance_route = arguments.route
+
+        return arguments
 
     def message(self):
         if self.should_loop:
@@ -244,7 +295,6 @@ def main():
     print(f":: Running `molmessg` with PID `{os.getpid()}`.")
 
     molecular_messaging_base_instance = MolecularMesssagingBase()
-    molecular_messaging_base_instance.arguments_create()
 
     if molecular_messaging_base_instance.arguments.command:
         molecular_messaging_base_instance.should_loop = False

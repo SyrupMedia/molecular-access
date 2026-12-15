@@ -18,18 +18,9 @@ import molnet.networking
 
 import molaccesspy
 
+from molcommon import communication
+
 from tinydb import TinyDB, Query
-
-
-INTERFACE_IPC: dict = {
-    "name": "libipc interface",
-    "is_stable": False,  # This back-end is experimental
-}
-
-INTERFACE_SOCKET_NETWORKING: dict = {
-    "name": "TCP socket networking",
-    "is_stable": True,
-}
 
 
 class MolecularDaemonConnectionThread(threading.Thread):
@@ -37,32 +28,62 @@ class MolecularDaemonConnectionThread(threading.Thread):
         self,
         channel_instance_route,
         messaging_queue,
-        application_communication_mode,
+        application_interface_mode,
+        application_io_mode: communication.MolecularInputOutputMode,
         args=(),
         kwargs=None,
     ):
         threading.Thread.__init__(self, args=(), kwargs=None)
 
-        self.application_communication_mode = application_communication_mode
+        self.application_interface_mode = application_interface_mode
+        self.application_io_mode: communication.MolecularInputOutputMode = (
+            application_io_mode
+        )
         self.channel_instance_route = channel_instance_route
         self.messaging_queue = messaging_queue
         self.channel_instance = None
 
+        self.producer_networked: callable = molnet.networking.ManagedProducer
+        self.consumer_networked: callable = molnet.networking.ManagedConsumer
+        self.producer_ipc: callable = molaccesspy.ManagedProducer
+        self.consumer_ipc: callable = molaccesspy.ManagedConsumer
+
+    def channel_create(self):
+        if self.application_interface_mode == communication.INTERFACE_IPC:
+            if (
+                self.application_io_mode
+                == communication.MolecularInputOutputMode.CONSUMER
+            ):
+                callback: callable = consumer_networked
+            elif (
+                self.application_io_mode
+                == communication.MolecularInputOutputMode.PRODUCER
+            ):
+                callback: callable = self.producer_networked
+        elif (
+            self.application_interface_mode == communication.INTERFACE_SOCKET_NETWORKING
+        ):
+            if (
+                self.application_io_mode
+                == communication.MolecularInputOutputMode.CONSUMER
+            ):
+                callback: callable = consumer_networked
+            elif (
+                self.application_io_mode
+                == communication.MolecularInputOutputMode.PRODUCER
+            ):
+                callback: callable = self.producer_networked
+
+        channel_instance = callback(self.channel_instance_route)
+
     def run(self):
         """
         This is the target entrypoint for threads generated using the
-        `ANNOUNCE` procedure. It maintains an IPC producer in order to send
-        messages back to announced connections.
+        `ANNOUNCE` procedure. It maintains either an IPC producer or consumer
+        in order to send messages back to announced connections.
         """
 
-        if self.application_communication_mode == INTERFACE_IPC:
-            self.channel_instance = molaccesspy.ManagedProducer(
-                self.channel_instance_route
-            )
-        else:
-            self.channel_instance = molnet.networking.ManagedProducer(
-                self.channel_instance_route
-            )
+        self.channel_instance = self.channel_create()
 
         print(
             f":: Created new producer thread on route `{self.channel_instance_route}`."
@@ -87,17 +108,18 @@ class MolecularDaemonConnection:
         self,
         channel_instance_route,
         resource_collection,
-        application_communication_mode,
+        application_interface_mode,
     ):
         self.resource_collection = resource_collection
         self.channel_instance_route = channel_instance_route
         self.messaging_queue = Queue()
-        self.application_communication_mode = application_communication_mode
+        self.application_interface_mode = application_interface_mode
 
         self.channel_producer_thread = MolecularDaemonConnectionThread(
             channel_instance_route,
             self.messaging_queue,
-            self.application_communication_mode,
+            self.application_interface_mode,
+            application_io_mode=communication.MolecularInputOutputMode.PRODUCER,
         )
 
     def connection_start(self):
@@ -274,7 +296,7 @@ class MolecularResourceManager:
         application_channel_instance,
         application_database_instance,
         application_database_query_instance,
-        application_communication_mode,
+        application_interface_mode,
     ):
         self.procedures = {
             "ANNOUNCE": self.resource_announce,
@@ -293,7 +315,7 @@ class MolecularResourceManager:
         self.application_channel_instance = application_channel_instance
         self.database_instance = application_database_instance
         self.database_query_instance = application_database_query_instance
-        self.application_communication_mode = application_communication_mode
+        self.application_interface_mode = application_interface_mode
 
     def procedure_call(self, procedure_key: str, _argument_dictionary):
         """
@@ -375,7 +397,7 @@ class MolecularResourceManager:
         molecular_daemon_connection = MolecularDaemonConnection(
             channel_instance_route=molecular_procedure_arguments.connection_route,
             resource_collection=molecular_procedure_arguments.resource_collection,
-            application_communication_mode=self.application_communication_mode,
+            application_interface_mode=self.application_interface_mode,
         )
 
         self.channel_connections = {
@@ -544,9 +566,9 @@ class MolecularDaemon:
         self.arguments = self.arguments_create()
 
         if self.arguments.ipc:
-            self.communication_mode = INTERFACE_IPC
+            self.communication_mode = communication.INTERFACE_IPC
         else:
-            self.communication_mode = INTERFACE_SOCKET_NETWORKING
+            self.communication_mode = communication.INTERFACE_SOCKET_NETWORKING
 
         self.channel_instance_route = self.arguments.route
 
@@ -554,7 +576,7 @@ class MolecularDaemon:
         self.database_instance = TinyDB(database_path)
         self.database_query_instance = Query()
 
-        if self.communication_mode == INTERFACE_IPC:
+        if self.communication_mode == communication.INTERFACE_IPC:
             self.channel_instance = molaccesspy.ManagedConsumer(
                 self.channel_instance_route
             )

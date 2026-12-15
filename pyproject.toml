@@ -15,6 +15,7 @@ molmessg = "molmessg:cli.main"
 "molaccessd" = "apps/molaccessd"
 "molmessg" = "apps/molmessg"
 "molnet" = "apps/molnet"
+"molcommon" = "apps/molcommon"
 
 [tool.pylint.main]
 # Analyse import fallback blocks. This can be used to support both Python 2 and 3
