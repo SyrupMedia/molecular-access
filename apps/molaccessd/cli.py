@@ -317,6 +317,8 @@ class MolecularResourceManager:
         self.database_query_instance = application_database_query_instance
         self.application_interface_mode = application_interface_mode
 
+        self.debug_queue = []
+
     def procedure_call(self, procedure_key: str, _argument_dictionary):
         """
         Calls a procedure's matching Python method by matching its name to a
@@ -350,6 +352,10 @@ class MolecularResourceManager:
         data_input_arguments_object.argument_dictionary_set(data_input_arguments)
 
         self.procedure_call(data_input_procedure, data_input_arguments_object)
+
+        self.debug_queue.append(data_input["message"]["method"])
+
+        print(self.debug_queue)
 
     def resource_dictionary_create(
         self,
@@ -623,7 +629,12 @@ class MolecularDaemon:
 
         print(f":: Received message: `{data_input}`")
 
-        self.resource_manager.procedure_call_json(data_input)
+        try:
+            self.resource_manager.procedure_call_json(data_input)
+        except json.decoder.JSONDecodeError:
+            print(
+                f":: Error : The following json string could not be serialized:\n\n```\n{data_input}\n```\n"
+            )
 
         print(
             f":: Called callback function.\n:: Client received the following: '{data_input}'"

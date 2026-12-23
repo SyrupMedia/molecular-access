@@ -1,6 +1,6 @@
 #!/usr/bin/env molmessg
 
-SEND ANNOUNCE connection_route=announcetest resource_collection=Molecular:Default
+SEND ANNOUNCE connection_route=announcetest resource_collection=Molecular:Default tcp_port=3626
 
 # Creation
 SEND CREATE resource_name=Name resource_value=Value resource_value_default=DefaultValue resource_value_type=string

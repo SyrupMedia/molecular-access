@@ -23,6 +23,7 @@ class ConsumerThread(threading.Thread):
         channel_instance_route,
         application_channel_instance,
         networking_port,
+        application_interface_mode,
         args=(),
         kwargs=None,
     ):
@@ -30,6 +31,7 @@ class ConsumerThread(threading.Thread):
 
         self.channel_instance_route = channel_instance_route
         self.networking_port = networking_port
+        self.application_interface_mode = application_interface_mode
 
     def on_update(self, data: str):
         print("Updated thread.")
@@ -49,7 +51,7 @@ class ConsumerThread(threading.Thread):
                 self.channel_instance_route, self.networking_port
             )
 
-        subscribe_update(self.on_update)
+        ipc_instance.subscribe_update(self.on_update)
 
 
 class CommandManager:
@@ -59,9 +61,17 @@ class CommandManager:
 
     application_channel_instance = None
 
-    def __init__(self, messaging_channel_instance, networking_port):
+    def __init__(
+        self,
+        messaging_channel_instance,
+        networking_port,
+        networking_port_consumer,
+        application_interface_mode,
+    ):
         self.application_channel_instance = messaging_channel_instance
         self.networking_port = networking_port
+        self.networking_port_consumer = networking_port_consumer
+        self.application_interface_mode = application_interface_mode
 
     def command_help(self):
         help_message = """
@@ -122,13 +132,13 @@ class CommandManager:
 
             consumer_thread = ConsumerThread(
                 self.announced_route,
-                self.application_channel_instance.application_communication_mode,
-                self.networking_port,
+                self.application_channel_instance,
+                self.networking_port_consumer,
+                application_interface_mode=self.application_interface_mode,
             )
             consumer_thread.start()
 
         print(self.application_channel_instance)
-        print("Sending data")
         self.application_channel_instance.send_data(str(message_json))
 
         if create_consumer:
@@ -149,6 +159,7 @@ class MolecularMesssagingBase:
     arguments = None
     channel_instance_route: str = "molaccessd"
     networking_port: int = 3525
+    networking_port_consumer: int = 3626
 
     def __init__(self):
         self.arguments = self.arguments_create()
@@ -170,7 +181,10 @@ class MolecularMesssagingBase:
             )
 
         self.command_manager = CommandManager(
-            self.application_channel_instance, networking_port=self.networking_port
+            self.application_channel_instance,
+            networking_port=self.networking_port,
+            networking_port_consumer=self.networking_port_consumer,
+            application_interface_mode=self.application_interface_mode,
         )
 
         self.command_dictionary: dict[str, callable] = {
@@ -231,6 +245,12 @@ class MolecularMesssagingBase:
             help="A `molmsg` script to parse commands from.",
         )
         argument_parser.add_argument(
+            "-p",
+            "--consumer-port",
+            help="The TCP/IP port for incoming traffic from `molaccessd` to `molmessg`'s consumer thread.",
+            default=3626,
+        )
+        argument_parser.add_argument(
             "-i",
             "--ipc",
             help="Use the experimental `libipc` back-end rather than TCP networking.",
@@ -239,6 +259,7 @@ class MolecularMesssagingBase:
 
         arguments = argument_parser.parse_args()
 
+        self.networking_port_consumer = arguments.consumer_port
         self.channel_instance_route = arguments.route
 
         return arguments
