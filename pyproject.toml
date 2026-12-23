@@ -7,6 +7,9 @@ authors = [
     {name = "MolassesLover"}
 ]
 
+[build-system]
+requires = ["setuptools", "cython"]
+
 [project.scripts]
 molaccessd = "molaccessd:cli.main"
 molmessg = "molmessg:cli.main"
@@ -16,6 +19,13 @@ molmessg = "molmessg:cli.main"
 "molmessg" = "apps/molmessg"
 "molnet" = "apps/molnet"
 "molcommon" = "apps/molcommon"
+
+[tool.setuptools]
+ext-modules = [
+  {name = "molnet.networking", sources = [
+    "apps/molnet/networking.pyx"
+  ]}
+]
 
 [tool.pylint.main]
 # Analyse import fallback blocks. This can be used to support both Python 2 and 3

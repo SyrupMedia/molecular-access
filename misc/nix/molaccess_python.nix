@@ -22,6 +22,7 @@ buildPythonApplication {
     tinydb
     argon2-cffi
     molaccess_core
+    cython
   ];
 
   pyproject = true;
