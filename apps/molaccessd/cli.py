@@ -43,10 +43,10 @@ class MolecularDaemonConnectionThread(threading.Thread):
         self.messaging_queue = messaging_queue
         self.channel_instance = None
 
-        self.producer_networked: callable = molnet.networking.ManagedProducer
-        self.consumer_networked: callable = molnet.networking.ManagedConsumer
-        self.producer_ipc: callable = molaccesspy.ManagedProducer
-        self.consumer_ipc: callable = molaccesspy.ManagedConsumer
+        self.producer_networked = molnet.networking.ManagedProducer
+        self.consumer_networked = molnet.networking.ManagedConsumer
+        self.producer_ipc = molaccesspy.ManagedProducer
+        self.consumer_ipc = molaccesspy.ManagedConsumer
 
     def channel_create(self):
         if self.application_interface_mode == communication.INTERFACE_IPC:
