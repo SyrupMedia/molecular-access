@@ -29,7 +29,8 @@ planned.
 > however, pull requests and issues cannot be made from there.
 
 ## About
-> [!WARNING] This is the proof of concept code for Molecular Access, it's in its early stages of development. The project is currently only intended to be used by developers. The codebase is currently maintained by a single chronically ill and disabled developer, with the help of occassional volunteer contributors. Here be dragons; you have been warned.
+> [!WARNING]
+> This is the proof of concept code for Molecular Access, it's in its early stages of development. The project is currently only intended to be used by developers. The codebase is currently maintained by a single chronically ill and disabled developer, with the help of occassional volunteer contributors. Here be dragons; you have been warned.
 
 **No LLMs have been used throughout any stage of the production of this project.**
 
